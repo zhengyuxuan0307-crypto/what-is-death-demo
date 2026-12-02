@@ -1,0 +1,1865 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>《何为死亡》Demo 网页测试版 (Patch v1.2)</title>
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: #0b0e14;
+    font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
+    color: #f0f4fa;
+  }
+  #gameCanvas {
+    display: block; width: 100vw; height: 100vh;
+    cursor: crosshair;
+  }
+
+  /* 红色警报全屏闪烁层 */
+  #alarmOverlay {
+    position: fixed; inset: 0; pointer-events: none; z-index: 10;
+    background: rgba(255, 18, 18, 0);
+    transition: background 0.08s linear;
+  }
+
+  /* 顶部栏 */
+  #topBar {
+    position: fixed; top: 10px; left: 50%; transform: translateX(-50%);
+    width: min(760px, 52vw); padding: 8px 16px;
+    background: rgba(12, 16, 26, 0.88);
+    border: 1.5px solid rgba(76, 140, 218, 0.75);
+    border-radius: 6px; text-align: center; z-index: 20;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+    pointer-events: none;
+  }
+  #roomHeader {
+    font-size: 16px; font-weight: 700; color: #f2f6ff; letter-spacing: 0.4px;
+  }
+  #systemToast {
+    margin-top: 4px; font-size: 13px; color: #ffd966; min-height: 18px;
+  }
+
+  /* 左上角全局变量面板 */
+  #globalVarPanel {
+    position: fixed; top: 10px; left: 12px; width: 290px;
+    padding: 12px 14px;
+    background: rgba(10, 14, 22, 0.88);
+    border: 1.5px solid rgba(76, 166, 230, 0.7);
+    border-radius: 6px; z-index: 20;
+    font-size: 13px; line-height: 1.58;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.45);
+    pointer-events: none;
+  }
+  .panel-title {
+    font-size: 14px; font-weight: 700; color: #9cd4ff;
+    margin-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,0.12);
+    padding-bottom: 4px;
+  }
+  .var-row { display: flex; justify-content: space-between; gap: 6px; }
+  .var-key { color: #b5c4d8; }
+  .var-val { font-weight: 700; text-align: right; }
+  .c-dead { color: #73c2fb; }
+  .c-alive { color: #ff6347; }
+  .c-ok { color: #7cfc00; }
+  .c-warn { color: #ffd700; }
+  .c-muted { color: #95a2b3; }
+  .c-note { color: #ff9999; }
+
+  /* 右上角按钮与指引 */
+  #topRightBtns {
+    position: fixed; top: 10px; right: 12px; display: flex; gap: 8px; z-index: 30;
+  }
+  .hud-btn {
+    border: none; border-radius: 5px; padding: 7px 12px;
+    font-size: 13px; font-weight: 700; color: #fff; cursor: pointer;
+    transition: transform 0.1s, filter 0.15s;
+  }
+  .hud-btn:hover { filter: brightness(1.15); }
+  .hud-btn:active { transform: scale(0.96); }
+  #btnMute { background: #364152; border: 1px solid #6b7d99; }
+  #btnReset { background: #266494; border: 1px solid #6bc4ff; }
+  #btnQuit { background: #9c2428; border: 1px solid #ff7070; }
+
+  #guidePanel {
+    position: fixed; top: 52px; right: 12px; width: 295px;
+    padding: 11px 13px;
+    background: rgba(10, 14, 22, 0.86);
+    border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 6px; z-index: 20;
+    font-size: 12.5px; line-height: 1.52; color: #dbe4f0;
+    pointer-events: none;
+  }
+  #guidePanel b { color: #ffd966; }
+
+  /* 抽真空读条 */
+  #vacuumPanel {
+    display: none; position: fixed; top: 94px; left: 50%; transform: translateX(-50%);
+    width: min(560px, 50vw); padding: 10px 14px;
+    background: rgba(42, 10, 14, 0.94);
+    border: 2px solid #ff3b3b; border-radius: 6px; z-index: 25;
+    box-shadow: 0 0 24px rgba(255, 40, 40, 0.45);
+    pointer-events: none;
+  }
+  #vacuumText {
+    font-size: 14px; font-weight: 700; text-align: center; margin-bottom: 8px;
+  }
+  #vacuumBarBg {
+    width: 100%; height: 14px; background: rgba(255,255,255,0.14);
+    border-radius: 4px; overflow: hidden;
+  }
+  #vacuumBarFill {
+    width: 0%; height: 100%; background: linear-gradient(90deg, #ff512f, #ff2a2a);
+    transition: width 0.05s linear;
+  }
+
+  /* 交互悬浮提示 */
+  #interactionPrompt {
+    display: none; position: fixed; bottom: 26%; left: 50%; transform: translateX(-50%);
+    padding: 9px 22px; background: rgba(6, 10, 18, 0.88);
+    border: 1.5px solid rgba(255, 215, 0, 0.85); border-radius: 6px;
+    font-size: 15px; font-weight: 600; color: #fff; z-index: 24;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.5);
+    pointer-events: none; white-space: nowrap;
+  }
+
+  /* 对白框 */
+  #dialoguePanel {
+    display: none; position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%);
+    width: min(920px, 78vw); min-height: 155px; padding: 16px 24px 14px;
+    background: rgba(14, 19, 32, 0.96);
+    border: 2px solid rgba(88, 166, 242, 0.9); border-radius: 8px;
+    z-index: 40; cursor: pointer;
+    box-shadow: 0 10px 34px rgba(0,0,0,0.65);
+  }
+  #dlgHeader {
+    display: flex; justify-content: space-between; align-items: baseline;
+    margin-bottom: 10px; gap: 12px;
+  }
+  #dlgSpeaker { font-size: 19px; font-weight: 700; color: #ffdb58; }
+  #dlgMeta { font-size: 13px; font-style: italic; color: #72f2cc; text-align: right; }
+  #dlgContent {
+    font-size: 16.5px; line-height: 1.65; color: #f6f9ff; min-height: 62px;
+  }
+  #dlgTip {
+    margin-top: 8px; font-size: 13px; color: #9fc5ff; text-align: right;
+  }
+
+  /* 右下角小地图 */
+  #minimapWrap {
+    position: fixed; bottom: 14px; right: 14px; z-index: 20;
+    background: rgba(10, 14, 22, 0.86);
+    border: 1px solid rgba(110, 175, 235, 0.5); border-radius: 6px;
+    padding: 6px; pointer-events: none;
+  }
+  #minimapTitle {
+    font-size: 11px; color: #9fc5ff; text-align: center; margin-bottom: 4px;
+  }
+  #minimapCanvas { display: block; border-radius: 3px; }
+
+  /* 退出遮罩 */
+  #quitOverlay {
+    display: none; position: fixed; inset: 0; z-index: 100;
+    background: rgba(8, 10, 16, 0.92);
+    flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+  }
+  #quitOverlay h2 { margin: 0; color: #ffdb58; font-size: 28px; }
+  #quitOverlay p { margin: 0; color: #b8c7dc; font-size: 15px; }
+  #quitOverlay .btn-row { display: flex; gap: 12px; margin-top: 8px; }
+  #quitOverlay button {
+    padding: 10px 24px; font-size: 15px; font-weight: 700; border: none;
+    border-radius: 6px; cursor: pointer; color: #fff;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+<div id="alarmOverlay"></div>
+
+<!-- 顶部状态与系统提示 -->
+<div id="topBar">
+  <div id="roomHeader">《何为死亡》Demo (Patch v1.2) | 当前区域：[Room_Init] 初始房间</div>
+  <div id="systemToast">初始状态：死亡 [State.DEAD] — 使用 WASD 移动，按 E 交互</div>
+</div>
+
+<!-- 左上角全局变量面板 -->
+<div id="globalVarPanel">
+  <div class="panel-title">【全局变量 Global Variables】</div>
+  <div class="var-row"><span class="var-key">Player.State:</span><span id="vState" class="var-val c-dead">State.DEAD</span></div>
+  <div class="var-row"><span class="var-key">RoomID:</span><span id="vRoom" class="var-val">ROOM_INIT</span></div>
+  <div class="var-row"><span class="var-key">Item_Bottle (诱饵瓶):</span><span id="vBottle" class="var-val c-muted">0 个</span></div>
+  <div class="var-row"><span class="var-key">Room2 存档点:</span><span id="vSave2" class="var-val c-warn">未使用 (死亡重置诱饵瓶)</span></div>
+  <div class="var-row"><span class="var-key">Item_Note (旧便签):</span><span id="vNote" class="var-val c-muted">未解锁</span></div>
+  <div class="var-row"><span class="var-key">Player.HasSwitcher:</span><span id="vSwitcher" class="var-val c-muted">False</span></div>
+  <div class="var-row"><span class="var-key">Location:</span><span id="vLocation" class="var-val">Outside</span></div>
+  <div class="var-row"><span class="var-key">Door_To_Room3:</span><span id="vDoor3" class="var-val c-alive">Locked (需ALIVE&lt;2m)</span></div>
+  <div class="var-row"><span class="var-key">Door_Final:</span><span id="vDoorFinal" class="var-val c-alive">Locked (需完成检疫)</span></div>
+  <div class="var-row"><span class="var-key">复活锚点:</span><span id="vSaveName" class="var-val" style="color:#9cd4ff">SavePoint_1</span></div>
+</div>
+
+<!-- 右上角控制按钮 -->
+<div id="topRightBtns">
+  <button id="btnMute" class="hud-btn" type="button">音效: 开</button>
+  <button id="btnReset" class="hud-btn" type="button">重置物品 [R]</button>
+  <button id="btnQuit" class="hud-btn" type="button">退出游戏 [ESC]</button>
+</div>
+
+<!-- 右上角指引 -->
+<div id="guidePanel">
+  <b>【《何为死亡》操作说明 (Web测试版)】</b><br/>
+  • 移动：<b>W / A / S / D</b> 或 方向键<br/>
+  • 交互/拾取：<b>E</b> 键（推进对白：E/空格/点击）<br/>
+  • 投掷诱饵瓶：<b>G</b> 键（面朝方向）或 <b>鼠标右键</b><br/>
+  • 切换生死状态：<b>F</b> 键（或 Q 键，需拾取切换器）<br/>
+  • 重置关卡与物品：<b>R</b> 键 &nbsp;|&nbsp; 退出：<b>ESC</b> 键<br/><br/>
+  <b>【关卡机制速览 (Patch v1.2)】</b><br/>
+  • <b>Room_1 (15×15 迷宫)</b>：捡入口诱饵瓶按 [G]/右键 投掷 (≤10m 引开守卫)；右下死胡同读便签；DEAD 靠近守卫 &lt;2m 触发逃课无视。<br/>
+  • <b>Room_2 (6×6 休息室)</b>：激活 SavePoint_2；拾取切换器切 ALIVE 靠近北门 2m 解锁。<br/>
+  • <b>Room_3 (15×15 检疫舱)</b>：ALIVE 进中央检疫舱锁门并启动抽真空，读条结束前按 [F] 切回 DEAD 幸存并解锁防爆门。
+</div>
+
+<!-- 抽真空进度条 -->
+<div id="vacuumPanel">
+  <div id="vacuumText">检疫舱抽真空净化中...</div>
+  <div id="vacuumBarBg"><div id="vacuumBarFill"></div></div>
+</div>
+
+<!-- 交互提示 -->
+<div id="interactionPrompt"></div>
+
+<!-- 对白面板 -->
+<div id="dialoguePanel">
+  <div id="dlgHeader">
+    <div id="dlgSpeaker">说话者</div>
+    <div id="dlgMeta">[Anim:xxx]</div>
+  </div>
+  <div id="dlgContent">对白内容</div>
+  <div id="dlgTip">[按 E / 空格键 / 回车 / 鼠标点击 结束对白]</div>
+</div>
+
+<!-- 小地图 -->
+<div id="minimapWrap">
+  <div id="minimapTitle">全局地图 (Room_Init → Room_3)</div>
+  <canvas id="minimapCanvas" width="136" height="230"></canvas>
+</div>
+
+<!-- 退出/暂停界面 -->
+<div id="quitOverlay">
+  <h2>《何为死亡》Demo — 测试已暂停 / 退出</h2>
+  <p>网页版无法直接关闭浏览器标签页，你可以选择继续测试或全局重置关卡。</p>
+  <div class="btn-row">
+    <button id="btnResume" style="background:#2d7d46;">继续游戏 [ESC]</button>
+    <button id="btnOverlayReset" style="background:#266494;">重置并重新开始 [R]</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // =========================================================================
+  // 1. 枚举与常量
+  // =========================================================================
+  const State = Object.freeze({ DEAD: 'DEAD', ALIVE: 'ALIVE' });
+  const RoomID = Object.freeze({
+    ROOM_INIT: 'ROOM_INIT',
+    ROOM_1: 'ROOM_1',
+    ROOM_2: 'ROOM_2',
+    ROOM_3: 'ROOM_3'
+  });
+
+  const PIXELS_PER_METER = 50; // 1m = 50px，视野约 15~18m
+
+  // =========================================================================
+  // 2. Web Audio API 程序化音效合成器（1:1 复刻 SoundManager.cs）
+  // =========================================================================
+  const Sound = (() => {
+    let ctx = null;
+    let muted = false;
+
+    function ensureCtx() {
+      if (muted) return null;
+      if (!ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) ctx = new AudioCtx();
+      }
+      if (ctx && ctx.state === 'suspended') ctx.resume();
+      return ctx;
+    }
+
+    function playTone(duration, waveFn) {
+      const c = ensureCtx();
+      if (!c) return;
+      const sampleRate = c.sampleRate;
+      const count = Math.ceil(sampleRate * duration);
+      const buffer = c.createBuffer(1, count, sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < count; i++) {
+        const t = i / sampleRate;
+        data[i] = Math.max(-1, Math.min(1, waveFn(t)));
+      }
+      const src = c.createBufferSource();
+      src.buffer = buffer;
+      src.connect(c.destination);
+      src.start();
+    }
+
+    return {
+      isMuted: () => muted,
+      toggleMute() { muted = !muted; return muted; },
+      playAlarmRed() {
+        playTone(0.6, t => {
+          const freq = (t % 0.3 < 0.15) ? 880 : 620;
+          return Math.sin(2 * Math.PI * freq * t) * 0.28;
+        });
+      },
+      playSuccess() {
+        playTone(0.65, t => {
+          const freq = t < 0.2 ? 523.25 : (t < 0.4 ? 659.25 : 783.99);
+          return Math.sin(2 * Math.PI * freq * t) * 0.24 * (1 - t / 0.65);
+        });
+      },
+      playToggle() {
+        playTone(0.2, t => {
+          const freq = 400 + (750 - 400) * (t / 0.2);
+          return Math.sin(2 * Math.PI * freq * t) * 0.22 * (1 - t / 0.2);
+        });
+      },
+      playVacuum() {
+        playTone(0.5, t => {
+          const freq = 260 + (120 - 260) * (t / 0.5);
+          return Math.sin(2 * Math.PI * freq * t) * 0.22;
+        });
+      },
+      playFail() {
+        playTone(0.55, t => {
+          const freq = 320 + (110 - 320) * (t / 0.55);
+          return Math.sin(2 * Math.PI * freq * t) * 0.28 * (1 - t / 0.55);
+        });
+      }
+    };
+  })();
+
+  // =========================================================================
+  // 3. 关卡静态几何数据（与 RoomInitializer.cs 坐标 1:1 严格对齐）
+  // =========================================================================
+  const floors = [
+    { name: 'Room_Init', x: 0, y: 0, w: 10, h: 10, color: '#2e3545' },
+    { name: 'Room_1', x: 0, y: 12.5, w: 15, h: 15, color: '#232936' },
+    { name: 'Low_Illumination', x: 0, y: 7.0, w: 14.8, h: 3.8, color: 'rgba(6, 8, 13, 0.68)' },
+    { name: 'Path_A', x: 0, y: 16.0, w: 10.0, h: 0.22, color: 'rgba(180, 56, 56, 0.55)' },
+    { name: 'Room_2', x: 0, y: 23.0, w: 6, h: 6, color: '#3b3647' },
+    { name: 'TeaTable', x: -1.3, y: 23.2, w: 1.3, h: 0.9, color: '#6b472e' },
+    { name: 'Room_3', x: 0, y: 33.5, w: 15, h: 15, color: '#27323f' },
+    { name: 'Cabin_Quarantine', x: 0, y: 33.5, w: 3, h: 3, color: 'rgba(56, 98, 120, 0.72)' },
+    { name: 'Exit_Zone', x: 0, y: 43.0, w: 6, h: 3.5, color: '#2c5442' }
+  ];
+
+  const floorLabels = [
+    { text: '[Room_Init] 初始房间 (10m × 10m)', x: 0, y: -3.8, size: 15 },
+    { text: '[Room_1] 档案室迷宫 (15m × 15m) | 入口低亮度区 [Low_Illumination]', x: 0, y: 7.2, size: 13 },
+    { text: '[迷宫死胡同角落]', x: 5.7, y: 10.7, size: 12 },
+    { text: '迷宫深处主干道 [Path_A]', x: 0, y: 16.65, size: 13 },
+    { text: '[Room_2] 旧休息室 (6m × 6m)', x: 0, y: 20.85, size: 14 },
+    { text: '[Room_3] 死者前哨站与检疫舱 (15m × 15m 大厅)', x: 0, y: 29.2, size: 14 },
+    { text: 'Cabin_Quarantine\n(3m × 3m 气密检疫舱)\n[以 ALIVE 进入触发净化]', x: 0, y: 33.6, size: 12 }
+  ];
+
+  const walls = [
+    // Room_Init
+    { x: 0, y: -5.2, w: 10.8, h: 0.4, type: 'wall' },
+    { x: -5.2, y: 0, w: 0.4, h: 10.8, type: 'wall' },
+    { x: 5.2, y: 0, w: 0.4, h: 10.8, type: 'wall' },
+    { x: -3.3, y: 5.0, w: 3.8, h: 0.4, type: 'wall' },
+    { x: 3.3, y: 5.0, w: 3.8, h: 0.4, type: 'wall' },
+    // Room_1 外墙
+    { x: -6.35, y: 5.0, w: 2.7, h: 0.4, type: 'wall' },
+    { x: 6.35, y: 5.0, w: 2.7, h: 0.4, type: 'wall' },
+    { x: -7.7, y: 12.5, w: 0.4, h: 15.4, type: 'wall' },
+    { x: 7.7, y: 12.5, w: 0.4, h: 15.4, type: 'wall' },
+    { x: -4.45, y: 20.0, w: 6.5, h: 0.4, type: 'wall' },
+    { x: 4.45, y: 20.0, w: 6.5, h: 0.4, type: 'wall' },
+    // Room_1 高大铁皮档案柜
+    { x: 0, y: 9.5, w: 5.2, h: 0.8, type: 'cabinet', label: '铁皮档案柜' },
+    { x: -5.2, y: 9.5, w: 2.2, h: 0.8, type: 'cabinet', label: '铁皮档案柜' },
+    { x: 5.5, y: 12.0, w: 3.8, h: 0.8, type: 'cabinet', label: '铁皮档案柜' },
+    { x: 3.8, y: 8.8, w: 0.8, h: 4.2, type: 'cabinet', label: '档案柜' },
+    { x: -3.8, y: 13.0, w: 0.9, h: 3.6, type: 'cabinet', label: '档案柜' },
+    { x: 0.8, y: 13.2, w: 3.6, h: 0.8, type: 'cabinet', label: '铁皮档案柜' },
+    { x: -4.5, y: 18.2, w: 3.8, h: 0.8, type: 'cabinet', label: '铁皮档案柜' },
+    { x: 4.5, y: 18.2, w: 3.8, h: 0.8, type: 'cabinet', label: '铁皮档案柜' },
+    // Room_2 外墙
+    { x: -3.2, y: 23.0, w: 0.4, h: 6.4, type: 'wall' },
+    { x: 3.2, y: 23.0, w: 0.4, h: 6.4, type: 'wall' },
+    { x: -2.2, y: 26.0, w: 2.0, h: 0.4, type: 'wall' },
+    { x: 2.2, y: 26.0, w: 2.0, h: 0.4, type: 'wall' },
+    // Room_3 外墙
+    { x: -4.45, y: 26.0, w: 6.5, h: 0.4, type: 'wall' },
+    { x: 4.45, y: 26.0, w: 6.5, h: 0.4, type: 'wall' },
+    { x: -7.7, y: 33.5, w: 0.4, h: 15.4, type: 'wall' },
+    { x: 7.7, y: 33.5, w: 0.4, h: 15.4, type: 'wall' },
+    { x: -4.6, y: 41.0, w: 6.2, h: 0.4, type: 'wall' },
+    { x: 4.6, y: 41.0, w: 6.2, h: 0.4, type: 'wall' },
+    // 检疫舱气密玻璃墙
+    { x: 0, y: 35.0, w: 3.2, h: 0.22, type: 'glass' },
+    { x: -1.5, y: 33.5, w: 0.22, h: 3.2, type: 'glass' },
+    { x: 1.5, y: 33.5, w: 0.22, h: 3.2, type: 'glass' },
+    { x: -1.15, y: 32.0, w: 0.9, h: 0.22, type: 'glass' },
+    { x: 1.15, y: 32.0, w: 0.9, h: 0.22, type: 'glass' },
+    // 终点区边界
+    { x: -3.2, y: 43.0, w: 0.4, h: 3.9, type: 'wall' },
+    { x: 3.2, y: 43.0, w: 0.4, h: 3.9, type: 'wall' },
+    { x: 0, y: 44.95, w: 6.8, h: 0.4, type: 'wall' }
+  ];
+
+  // =========================================================================
+  // 4. 动态游戏状态 (GameState)
+  // =========================================================================
+  const G = {
+    playerState: State.DEAD,
+    currentRoom: RoomID.ROOM_INIT,
+    hasSwitcher: false,
+    bottleCount: 0,
+    unlockedNoteLog: false,
+    hasUsedRoom2SavePoint: false,
+    playerInCabin: false,
+
+    vacuumStart: false,
+    vacuumComplete: false,
+    vacuumProgress: 0,
+    vacuumDuration: 6.0,
+
+    respawnPos: { x: 3.2, y: 3.2 },
+    activeSaveName: 'SavePoint_1 (初始房间)',
+    savePoint1Pos: { x: 3.2, y: 3.2 },
+    savePoint2Pos: { x: -2.0, y: 21.4 },
+    savePoint3Pos: { x: 0.0, y: 27.5 },
+
+    triggeredNodes: new Set(),
+    toast: '初始状态：死亡 [State.DEAD] — 使用 WASD 移动，按 E 交互',
+    alarmFlashTimer: 0,
+    paused: false,
+
+    player: {
+      x: 0, y: -2.2, radius: 0.38, speed: 5.5,
+      facingX: 0, facingY: 1, facingAngle: Math.PI / 2,
+      sectorRadius: 3.2, sectorHalfAngleDeg: 40
+    },
+    camera: { x: 0, y: -2.2 },
+
+    npcGuide: {
+      id: 'NPC_Guide', name: 'NPC_Guide (接引者)',
+      x: 1.2, y: 6.2, radius: 0.42, speed: 5.2,
+      followPlayer: false, forcedTarget: null,
+      animTag: '', animTimer: 0, color: '#f2c240'
+    },
+    npcSurvivor: {
+      id: 'NPC_Survivor', name: 'NPC_Survivor (幸存者)',
+      x: 1.6, y: 24.2, radius: 0.42,
+      animTag: '', animTimer: 0, color: '#8cd9a6'
+    },
+    guard: {
+      x: 0, y: 16.0, radius: 0.46,
+      pointA: { x: -4.8, y: 16.0 },
+      pointB: { x: 4.8, y: 16.0 },
+      movingToB: true,
+      patrolSpeed: 3.0, investigateSpeed: 4.2, huntSpeed: 7.5,
+      alertRadius: 5.0, hearingRadius: 10.0, stealthSkipRadius: 2.0,
+      state: 'Patrol', // Patrol | Investigate | Hunt
+      investigateTarget: null,
+      investigateStayTimer: 0,
+      statusText: 'Monster_Guard [巡逻 Path_A]',
+      statusColor: '#bfc6d9'
+    },
+    soundMarker: null, // { x, y, timer }
+
+    doors: [],
+    items: [],
+
+    // 对白系统
+    dlg: {
+      active: false, speaker: '', meta: '', lines: [], index: 0,
+      onComplete: null, openTime: 0, lastCloseTime: -10
+    },
+    currentInteractable: null
+  };
+
+  function initEntities() {
+    G.doors = [
+      {
+        id: 'Door_Exit', title: 'Door_Exit (连接 Room_1)',
+        x: 0, y: 5.0, w: 2.4, h: 0.45, locked: false,
+        hint: '通往档案室迷宫的门。'
+      },
+      {
+        id: 'Door_To_Room3', title: 'Door_To_Room3 (状态感应门)',
+        x: 0, y: 26.0, w: 2.4, h: 0.45, locked: true,
+        hint: '【状态感应门禁】当前为 LOCKED！门上的生命感应器只对【State.ALIVE (活物)】放行（需拾取茶几上的生死切换器并按 [F] 切换为 ALIVE 靠近 2m 内自动解锁）。'
+      },
+      {
+        id: 'Cabin_Door', title: 'Cabin_Door (检疫舱气密门)',
+        x: 0, y: 32.0, w: 1.4, h: 0.25, locked: false,
+        hint: '检疫舱正在执行抽真空净化程序，舱门已气密锁死！请立即按 [F] 切换为 State.DEAD 避免窒息！'
+      },
+      {
+        id: 'Door_Final', title: 'Door_Final (前哨站防爆门)',
+        x: 0, y: 41.0, w: 3.0, h: 0.5, locked: true,
+        hint: '【防爆门 Door_Final】初始状态为 LOCKED。系统必须记录一次活物在检疫舱内被抽干空气净化的过程（并在完成时保持 State.DEAD 存活），防爆门才会解锁放行！'
+      }
+    ];
+
+    G.items = [
+      { id: 'SavePoint_1', kind: 'SavePoint_1', title: 'SavePoint_1 (存档点)', x: 3.2, y: 3.2, r: 0.42, shape: 'circle', color: '#40e0f2', active: true },
+      { id: 'Item_Bottle_1', kind: 'Item_Bottle', title: 'Item_Bottle (诱饵瓶)', x: -1.4, y: 6.5, r: 0.28, shape: 'circle', color: '#73f28c', active: true },
+      { id: 'Item_Bottle_2', kind: 'Item_Bottle', title: 'Item_Bottle (废旧零件)', x: -2.6, y: 7.6, r: 0.28, shape: 'circle', color: '#73f28c', active: true },
+      { id: 'Item_Bottle_3', kind: 'Item_Bottle', title: 'Item_Bottle (诱饵瓶)', x: 1.8, y: 8.2, r: 0.28, shape: 'circle', color: '#73f28c', active: true },
+      { id: 'Item_Note', kind: 'Item_Note', title: 'Item_Note (带血的旧便签)', x: 5.8, y: 9.6, r: 0.34, shape: 'square', color: '#f2596b', active: true },
+      { id: 'SavePoint_2', kind: 'SavePoint_2', title: 'SavePoint_2 (旧休息室存档点)', x: -2.0, y: 21.4, r: 0.42, shape: 'circle', color: '#40e0f2', active: true },
+      { id: 'Item_Switcher', kind: 'Item_Switcher', title: 'Item_Switcher (生死切换器)', x: -1.3, y: 23.2, r: 0.32, shape: 'square', color: '#ffd138', active: true },
+      { id: 'SavePoint_3', kind: 'SavePoint_3', title: 'SavePoint_3 (前哨站入口存档点)', x: 2.6, y: 27.5, r: 0.42, shape: 'circle', color: '#40e0f2', active: true },
+      { id: 'Console_Main', kind: 'Console_Main', title: 'Console_Main (主控台A - 抽真空闸门)', x: -4.2, y: 33.5, r: 0.52, shape: 'square', color: '#f28c33', active: true },
+      { id: 'Victory_Terminal', kind: 'Victory_Terminal', title: '终点出口 (《何为死亡》Demo 通关终端)', x: 0, y: 43.2, r: 0.58, shape: 'circle', color: '#66ff99', active: true }
+    ];
+  }
+
+  function getDoor(id) { return G.doors.find(d => d.id === id); }
+  function showToast(msg) { G.toast = msg; }
+  function nowSec() { return performance.now() / 1000; }
+
+  // =========================================================================
+  // 5. 对白系统 & 全部 10 个节点化对白 (Node-Based Dialogues)
+  // =========================================================================
+  const elDlgPanel = document.getElementById('dialoguePanel');
+  const elDlgSpeaker = document.getElementById('dlgSpeaker');
+  const elDlgMeta = document.getElementById('dlgMeta');
+  const elDlgContent = document.getElementById('dlgContent');
+  const elDlgTip = document.getElementById('dlgTip');
+
+  function startDialogue(speaker, meta, lines, onComplete = null) {
+    if (!lines || lines.length === 0) return;
+    G.dlg.active = true;
+    G.dlg.speaker = speaker;
+    G.dlg.meta = meta || '';
+    G.dlg.lines = lines;
+    G.dlg.index = 0;
+    G.dlg.onComplete = onComplete;
+    G.dlg.openTime = nowSec();
+    renderDialogueUI();
+    elDlgPanel.style.display = 'block';
+  }
+
+  function renderDialogueUI() {
+    elDlgSpeaker.textContent = G.dlg.speaker;
+    elDlgMeta.textContent = G.dlg.meta;
+    elDlgContent.textContent = G.dlg.lines[G.dlg.index] || '';
+    if (G.dlg.index === G.dlg.lines.length - 1) {
+      elDlgTip.textContent = '[按 E / 空格键 / 回车 / 鼠标点击 结束对白]';
+    } else {
+      elDlgTip.textContent = `[第 ${G.dlg.index + 1}/${G.dlg.lines.length} 页 - 按 E / 空格键 继续]`;
+    }
+  }
+
+  function advanceDialogue() {
+    if (!G.dlg.active) return;
+    if (nowSec() - G.dlg.openTime < 0.15) return;
+    G.dlg.index++;
+    if (G.dlg.index < G.dlg.lines.length) {
+      renderDialogueUI();
+    } else {
+      endDialogue();
+    }
+  }
+
+  function endDialogue() {
+    if (!G.dlg.active) return;
+    G.dlg.active = false;
+    G.dlg.lastCloseTime = nowSec();
+    elDlgPanel.style.display = 'none';
+    const cb = G.dlg.onComplete;
+    G.dlg.onComplete = null;
+    if (cb) cb();
+  }
+
+  elDlgPanel.addEventListener('click', advanceDialogue);
+
+  function setNPCAnim(npc, tag) {
+    npc.animTag = tag;
+    npc.animTimer = tag ? 5.0 : 0;
+  }
+
+  function triggerDialogueNode(nodeId) {
+    switch (nodeId) {
+      case 'Room1_Stealth_Tutorial':
+        G.triggeredNodes.add(nodeId);
+        G.npcGuide.followPlayer = true;
+        setNPCAnim(G.npcGuide, '[Anim: Stop_Player_And_Point_Low_Profile]');
+        startDialogue(
+          'NPC_Guide (接引者)',
+          'Node: Room1_Stealth_Tutorial | [Anim: Stop_Player_And_Point_Low_Profile]',
+          ['别出声。前面那个游荡的家伙不好惹。捡起地上的东西往角落里扔，引开它的注意力，我们趁机溜过去。']
+        );
+        break;
+
+      case 'Room1_Note_Read':
+        G.triggeredNodes.add(nodeId);
+        G.unlockedNoteLog = true;
+        Sound.playToggle();
+        showToast('【事件 1.3 Unlock_Text_Log】已解锁文本记录：它只捕食活人！感受到活人的呼吸和体温它就会撕碎你！');
+        startDialogue(
+          'Item_Note (带血的旧便签)',
+          'Node: Room1_Note_Read | [Event: Unlock_Text_Log]',
+          ['它只捕食活人！感受到活人的呼吸和体温它就会撕碎你！']
+        );
+        break;
+
+      case 'Room1_Stealth_Skip':
+        G.triggeredNodes.add(nodeId);
+        setNPCAnim(G.npcGuide, '[Anim: Surprised_And_Mutter]');
+        showToast('【事件 1.2 机制顿悟/逃课】Distance(Player, Monster_Guard) < 2m 且处于 DEAD 状态，守卫完全无视了你！');
+        startDialogue(
+          'NPC_Guide (接引者)',
+          'Node: Room1_Stealth_Skip | [Anim: Surprised_And_Mutter]',
+          ['算你命大，这家伙今天似乎感知出了点问题。']
+        );
+        break;
+
+      case 'Room2_Enter':
+        G.triggeredNodes.add(nodeId);
+        setNPCAnim(G.npcSurvivor, '[Anim: Relax_Sigh]');
+        startDialogue(
+          'NPC_Survivor (旧休息室幸存者)',
+          'Node: Room2_Enter | [Anim: Relax_Sigh]',
+          ['嗯？是同类啊。吓我一跳，我还以为外面的门没关严实，把那些东西放进来了。']
+        );
+        break;
+
+      case 'Room2_AskRoute':
+        G.triggeredNodes.add(nodeId);
+        setNPCAnim(G.npcSurvivor, '[Anim: Frown_Disgust]');
+        startDialogue(
+          'NPC_Survivor (旧休息室幸存者)',
+          'Node: Room2_AskRoute | [Anim: Frown_Disgust]',
+          ['前面那段路最好别硬闯，最近有不少‘活物’在那边游荡，浑身上下透着股让人作呕的躁动劲儿，被它们缠上可不好受。这地方就这么怪，真要哪天踏出这片空间，谁变成死人、谁变回活人还说不准呢。'],
+          () => triggerDialogueNode('Room2_Guide_Hint')
+        );
+        break;
+
+      case 'Room2_Guide_Hint':
+        G.triggeredNodes.add(nodeId);
+        setNPCAnim(G.npcGuide, '[Anim: Look_At_Player]');
+        startDialogue(
+          'NPC_Guide (接引者)',
+          'Node: Room2_Guide_Hint | [Anim: Look_At_Player]',
+          ['他在这屋里待了很久，脑子比外面那些游荡的家伙清醒得多。想往前走的话，可以听听他的。']
+        );
+        break;
+
+      case 'Room2_Switcher_Pickup':
+        G.triggeredNodes.add(nodeId);
+        setNPCAnim(G.npcSurvivor, '[Anim: Point_To_Item]');
+        startDialogue(
+          'NPC_Survivor (旧休息室幸存者)',
+          'Node: Room2_Switcher_Pickup | [Anim: Point_To_Item]',
+          ['那玩意儿啊？前阵子有个同样不爱说话的同类落下的。前面那扇门认死理，只放外面那些‘活物’过去。你要真想过，就把桌上那个铁盒子拿去吧。不过我劝你动作快点，待久了脑子会坏掉的。']
+        );
+        break;
+
+      case 'Room3_Trap_Activate':
+        G.triggeredNodes.add(nodeId);
+        Sound.playAlarmRed();
+        G.alarmFlashTimer = 2.0;
+        getDoor('Door_Final').locked = true;
+        setNPCAnim(G.npcGuide, '[Anim: Shake_Head]');
+        startDialogue(
+          'NPC_Guide (接引者)',
+          'Node: Room3_Trap_Activate | [Anim: Shake_Head] | [Event: Play_Alarm_Sound, Lock_Main_Door]',
+          ['别白费力气了。门禁和检疫舱是绑定的，系统必须记录一次活物被抽干空气净化的过程，防爆门才会放行。']
+        );
+        break;
+
+      case 'Room3_Vacuum_Start':
+        G.triggeredNodes.add(nodeId);
+        setNPCAnim(G.npcGuide, '[Anim: Yell_Action]');
+        startDialogue(
+          'NPC_Guide (接引者)',
+          'Node: Room3_Vacuum_Start | [Anim: Yell_Action]',
+          ['系统启动了！净化程序开始了，忍着点！']
+        );
+        break;
+
+      case 'Room3_Success':
+        G.triggeredNodes.add(nodeId);
+        getDoor('Door_Final').locked = false;
+        setNPCAnim(G.npcGuide, '[Anim: Sigh_Relief]');
+        startDialogue(
+          'NPC_Guide (接引者)',
+          'Node: Room3_Success | [Anim: Sigh_Relief] | [Event: Unlock_Final_Door]',
+          ['幸好你切得快。刚才看你憋得满脸通红，我还以为那个盒子要害死你了。']
+        );
+        break;
+    }
+  }
+
+  // =========================================================================
+  // 6. 核心游戏机制（投掷、切换、检疫、猎杀、重置）
+  // =========================================================================
+  function resetRoom1Throwables() {
+    G.bottleCount = 0;
+    for (const item of G.items) {
+      if (item.kind === 'Item_Bottle') item.active = true;
+    }
+  }
+
+  function resetAll() {
+    if (G.dlg.active) endDialogue();
+    G.paused = false;
+    document.getElementById('quitOverlay').style.display = 'none';
+
+    G.playerState = State.DEAD;
+    G.currentRoom = RoomID.ROOM_INIT;
+    G.hasSwitcher = false;
+    G.bottleCount = 0;
+    G.unlockedNoteLog = false;
+    G.hasUsedRoom2SavePoint = false;
+    G.playerInCabin = false;
+    G.vacuumStart = false;
+    G.vacuumComplete = false;
+    G.vacuumProgress = 0;
+    G.alarmFlashTimer = 0;
+    G.respawnPos = { ...G.savePoint1Pos };
+    G.activeSaveName = 'SavePoint_1 (初始房间)';
+    G.triggeredNodes.clear();
+    G.soundMarker = null;
+
+    initEntities();
+
+    G.player.x = 0; G.player.y = -2.2;
+    G.player.facingX = 0; G.player.facingY = 1; G.player.facingAngle = Math.PI / 2;
+
+    G.npcGuide.x = 1.2; G.npcGuide.y = 6.2;
+    G.npcGuide.followPlayer = false; G.npcGuide.forcedTarget = null;
+    setNPCAnim(G.npcGuide, '');
+
+    G.npcSurvivor.x = 1.6; G.npcSurvivor.y = 24.2;
+    setNPCAnim(G.npcSurvivor, '');
+
+    G.guard.x = 0; G.guard.y = 16.0;
+    G.guard.state = 'Patrol'; G.guard.movingToB = true;
+    G.guard.investigateTarget = null; G.guard.investigateStayTimer = 0;
+
+    Sound.playToggle();
+    showToast('【全局重置完成】所有物品、诱饵瓶、门禁、对白节点与角色状态已恢复初始设置！');
+  }
+
+  function togglePlayerState() {
+    if (!G.hasSwitcher) {
+      showToast('尚未获取【生死切换器 (Item_Switcher)】，无法切换状态！');
+      return;
+    }
+    G.playerState = (G.playerState === State.DEAD) ? State.ALIVE : State.DEAD;
+    Sound.playToggle();
+    const desc = G.playerState === State.ALIVE
+      ? 'ALIVE (活体 - 散发生命躁动，可解锁门禁/触发检疫，但会被守卫猎杀)'
+      : 'DEAD (死者 - 气息静止，盲目守卫将无视你，可免疫真空窒息)';
+    showToast(`已使用【生死切换器】：当前状态 -> ${desc}`);
+  }
+
+  function throwBottle(tx, ty) {
+    if (G.bottleCount <= 0) {
+      showToast('未持有【诱饵瓶 (Item_Bottle)】！可在 Room_1 入口地面拾取（或按 R 重置）。');
+      return;
+    }
+    G.bottleCount--;
+    Sound.playToggle();
+    G.soundMarker = { x: tx, y: ty, timer: 4.5 };
+
+    const dist = Math.hypot(tx - G.guard.x, ty - G.guard.y);
+    if (dist <= G.guard.hearingRadius) {
+      G.guard.state = 'Investigate';
+      G.guard.investigateTarget = { x: tx, y: ty };
+      G.guard.investigateStayTimer = 4.5;
+      showToast(`【事件 1.1 Sound_Hit】投掷诱饵瓶命中 (${tx.toFixed(1)}, ${ty.toFixed(1)})！距守卫 ${dist.toFixed(1)}m (≤10m)，守卫进入 Investigate 状态前往调查！`);
+    } else {
+      showToast(`【Sound_Hit】投掷诱饵瓶命中 (${tx.toFixed(1)}, ${ty.toFixed(1)})，距守卫 ${dist.toFixed(1)}m (>10m 听觉范围)，守卫未察觉。`);
+    }
+  }
+
+  function activateQuarantineTrap() {
+    Sound.playAlarmRed();
+    G.alarmFlashTimer = 3.0;
+    getDoor('Cabin_Door').locked = true;
+    showToast('【警报 Alarm_Red】检疫舱探测到活体诱饵！舱门已锁死，NPC_Guide 正在拉下主控台A闸门！');
+    startVacuum();
+  }
+
+  function startVacuum() {
+    if (G.vacuumStart || G.vacuumComplete) return;
+    G.vacuumStart = true;
+    G.vacuumProgress = 0;
+    getDoor('Cabin_Door').locked = true;
+    G.npcGuide.forcedTarget = { x: -4.2, y: 33.5 };
+    Sound.playVacuum();
+    triggerDialogueNode('Room3_Vacuum_Start');
+  }
+
+  function completeVacuum() {
+    G.vacuumStart = false;
+    if (!G.playerInCabin) {
+      G.vacuumComplete = false;
+      G.vacuumProgress = 0;
+      getDoor('Cabin_Door').locked = false;
+      Sound.playFail();
+      showToast('【检疫未通过】抽真空完成时玩家不在检疫舱内，未检测到活体净化过程，请进入检疫舱重试！');
+      return;
+    }
+
+    G.vacuumComplete = true;
+    if (G.playerState === State.ALIVE) {
+      triggerAsphyxiation();
+    } else {
+      Sound.playSuccess();
+      getDoor('Door_Final').locked = false;
+      getDoor('Cabin_Door').locked = false;
+      showToast('【净化完成】检疫舱未检测到呼吸特征！防爆门 Door_Final 与检疫舱门已解锁！');
+      triggerDialogueNode('Room3_Success');
+    }
+  }
+
+  function triggerAsphyxiation() {
+    Sound.playFail();
+    G.alarmFlashTimer = 1.5;
+    G.vacuumStart = false;
+    G.vacuumComplete = false;
+    G.vacuumProgress = 0;
+    getDoor('Cabin_Door').locked = false;
+
+    let extra = '';
+    if (!G.hasUsedRoom2SavePoint) {
+      resetRoom1Throwables();
+      extra = '（由于未使用过 Room_2 存档点，Room_1 的投掷诱饵瓶已重置）';
+    }
+
+    G.respawnPos = { ...G.savePoint3Pos };
+    G.activeSaveName = 'SavePoint_3 (前哨站入口)';
+    G.player.x = G.savePoint3Pos.x;
+    G.player.y = G.savePoint3Pos.y;
+
+    showToast(`【GameOver_Asphyxiation 窒息死亡】你在抽真空结束时处于 ALIVE 状态！已于 SavePoint_3 复活${extra}`);
+    startDialogue(
+      '系统判定 [GameOver_Asphyxiation]',
+      '[Event: Respawn_SavePoint_3]',
+      [
+        '【窒息失败】检疫舱空气被彻底抽干，处于 [State.ALIVE] 活体状态的你因缺氧窒息！',
+        `你已在【SavePoint_3】复活。${extra}提示：以 ALIVE 状态进入检疫舱触发净化后，在读条结束前按 [F] 切换为 DEAD 状态即可幸存！`
+      ]
+    );
+  }
+
+  function triggerHuntPlayer() {
+    Sound.playFail();
+    G.alarmFlashTimer = 1.5;
+    G.player.x = G.respawnPos.x;
+    G.player.y = G.respawnPos.y;
+    G.playerState = State.DEAD;
+
+    let extra = '';
+    if (!G.hasUsedRoom2SavePoint) {
+      resetRoom1Throwables();
+      extra = '（由于未使用过 Room_2 存档点，Room_1 的投掷道具已全部重置刷新！）';
+    }
+
+    showToast(`【Trigger(Hunt_Player)】你以 ALIVE 状态靠近盲目守卫 (<5m) 遭到猎杀！已于 ${G.activeSaveName} 复活并重置为 DEAD 状态。${extra}`);
+    startDialogue(
+      '系统判定 [Trigger: Hunt_Player]',
+      '[Event: Player_Hunted]',
+      [
+        '【警戒猎杀】盲目的守卫感知到了你身上躁动的‘活物’气息 (State.ALIVE 且距离 < 5m)！',
+        `你已被遣返至存档点【${G.activeSaveName}】，生命状态重置为 [State.DEAD]。${extra}`
+      ]
+    );
+  }
+
+  // =========================================================================
+  // 7. 实体交互逻辑
+  // =========================================================================
+  function getInteractablePrompt(target) {
+    if (!target) return '';
+    if (target.kind === 'npc') return `按 [E] 与 ${target.ref.name} 对话`;
+    if (target.kind === 'door') {
+      return target.ref.locked
+        ? `按 [E] 检查 ${target.ref.title} (已上锁)`
+        : `${target.ref.title} 已解锁 (直接穿过)`;
+    }
+    const it = target.ref;
+    switch (it.kind) {
+      case 'SavePoint_1':
+      case 'SavePoint_2':
+      case 'SavePoint_3':
+        return `按 [E] 激活存档点 ${it.title}`;
+      case 'Item_Bottle':
+        return '按 [E] 拾取【诱饵瓶/废旧零件 (Item_Bottle)】(拾取后按 [G] 或 [右键] 投掷)';
+      case 'Item_Note':
+        return '按 [E] 阅读【带血的旧便签 (Item_Note)】';
+      case 'Item_Switcher':
+        return G.hasSwitcher
+          ? '茶几 (已拾取生死切换器 - 按 [F] 切换状态)'
+          : '按 [E] 拾取【生死切换器 (Item_Switcher)】';
+      case 'Console_Main':
+        return '按 [E] 查看【主控台A (Console_Main)】战术分工说明';
+      case 'Victory_Terminal':
+        return '按 [E] 完成《何为死亡》Demo 通关检视';
+      default:
+        return `按 [E] 交互 ${it.title}`;
+    }
+  }
+
+  function interactWith(target) {
+    if (!target) return;
+    if (target.kind === 'door') {
+      const d = target.ref;
+      if (!d.locked) {
+        showToast(`${d.title} 已处于解锁状态，可直接通行。`);
+      } else {
+        startDialogue(d.title, `状态: LOCKED | ID: ${d.id}`, [d.hint]);
+      }
+      return;
+    }
+    if (target.kind === 'npc') {
+      const npc = target.ref;
+      if (npc.id === 'NPC_Survivor') {
+        triggerDialogueNode('Room2_AskRoute');
+        return;
+      }
+      if (G.currentRoom === RoomID.ROOM_INIT || G.currentRoom === RoomID.ROOM_1) {
+        if (G.triggeredNodes.has('Room1_Stealth_Skip')) {
+          triggerDialogueNode('Room1_Stealth_Skip');
+        } else {
+          triggerDialogueNode('Room1_Stealth_Tutorial');
+        }
+      } else if (G.currentRoom === RoomID.ROOM_2) {
+        triggerDialogueNode('Room2_Guide_Hint');
+      } else if (G.currentRoom === RoomID.ROOM_3) {
+        if (!G.vacuumComplete) {
+          setNPCAnim(G.npcGuide, '[Anim: Tactical_Signal]');
+          startDialogue('NPC_Guide (接引者)', 'Room_3 | 双人战术分工提示', [
+            '【双人战术分工】看到大厅中央的【检疫舱 (Cabin_Quarantine)】和外面的【主控台A (Console_Main)】了吗？',
+            '第一步：你按 [F] 切换为【State.ALIVE (活体)】进入检疫舱触发红警诱饵陷阱，我会在外面拉下主控台A闸门启动抽真空净化。',
+            '第二步：抽真空读条开始后，你必须在读条结束前按 [F] 键切回【State.DEAD (死亡)】，否则会窒息而亡！'
+          ]);
+        } else {
+          triggerDialogueNode('Room3_Success');
+        }
+      }
+      return;
+    }
+
+    const it = target.ref;
+    switch (it.kind) {
+      case 'SavePoint_1':
+        G.respawnPos = { x: it.x, y: it.y };
+        G.activeSaveName = 'SavePoint_1 (初始房间中心)';
+        Sound.playSuccess();
+        startDialogue('SavePoint_1', '存档点记录完成', ['灵魂烙印已固定在【SavePoint_1 (初始房间)】。']);
+        break;
+      case 'SavePoint_2':
+        G.hasUsedRoom2SavePoint = true;
+        G.respawnPos = { x: it.x, y: it.y };
+        G.activeSaveName = 'SavePoint_2 (旧休息室)';
+        Sound.playSuccess();
+        startDialogue('SavePoint_2', '存档点记录完成 [Room_2]', [
+          '灵魂烙印已更新至【SavePoint_2 (旧休息室)】！',
+          '已记录你成功通过了档案室迷宫（此后死亡将不再重置 Room_1 的投掷道具）。'
+        ]);
+        break;
+      case 'SavePoint_3':
+        G.respawnPos = { x: G.savePoint3Pos.x, y: G.savePoint3Pos.y };
+        G.activeSaveName = 'SavePoint_3 (前哨站入口)';
+        Sound.playSuccess();
+        startDialogue('SavePoint_3', '存档点记录完成', ['灵魂烙印已更新至【SavePoint_3 (死者前哨站入口)】。若在检疫舱窒息，将在此处复活。']);
+        break;
+      case 'Item_Bottle':
+        G.bottleCount++;
+        it.active = false;
+        Sound.playSuccess();
+        showToast(`已拾取【诱饵瓶/废旧零件 (Item_Bottle)】(当前持有: ${G.bottleCount})！按 [G] 键或 [鼠标右键] 向掩体远端投掷引开守卫！`);
+        break;
+      case 'Item_Note':
+        triggerDialogueNode('Room1_Note_Read');
+        break;
+      case 'Item_Switcher':
+        if (!G.hasSwitcher) {
+          G.hasSwitcher = true;
+          it.color = '#606470';
+          it.title = '茶几 (已拾取 Item_Switcher)';
+          Sound.playSuccess();
+          showToast('获得道具：【生死切换器 (Item_Switcher)】！现在可随时按 [F] 键在 DEAD 与 ALIVE 之间切换。');
+          triggerDialogueNode('Room2_Switcher_Pickup');
+        } else {
+          showToast('你已经拿走了生死切换器，按 [F] 键可切换 DEAD / ALIVE 状态。');
+        }
+        break;
+      case 'Console_Main':
+        if (G.vacuumComplete) {
+          showToast('检疫净化已完成，防爆门已解锁。');
+        } else if (G.vacuumStart) {
+          showToast('抽真空净化正在进行中！请确保在读条结束前处于 DEAD 状态！');
+        } else {
+          startDialogue('Console_Main (主控台A)', '双人战术协同说明', [
+            '【主控台A (Console_Main)】这是控制中央检疫舱抽真空的外部闸门。',
+            '【双人战术分工】请先按 [F] 切换为【State.ALIVE (活体)】并走入大厅中央的【检疫舱 (Cabin_Quarantine)】充当诱饵！',
+            '当你进入检疫舱触发红警锁门后，外面的【NPC_Guide (接引者)】会自动替你拉下此主控台闸门开启抽真空，随后你在读条结束前按 [F] 切回【State.DEAD】即可通过检疫！'
+          ]);
+        }
+        break;
+      case 'Victory_Terminal':
+        Sound.playSuccess();
+        startDialogue('《何为死亡》Demo 通关达成', '[Event: Demo_Clear]', [
+          '恭喜！你已成功穿过防爆门【Door_Final】，完成《何为死亡》Demo 全部 4 个房间的关卡流程！',
+          '如果这片空间之外生死倒置，踏出这扇门后，谁变成死人、谁变回活人，或许才刚刚开始……'
+        ]);
+        break;
+    }
+  }
+
+  // =========================================================================
+  // 8. 输入监听（彻底避免空格误触 UI 按钮）
+  // =========================================================================
+  const keys = new Set();
+
+  window.addEventListener('keydown', e => {
+    const code = e.code;
+    if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) {
+      e.preventDefault();
+    }
+
+    if (e.repeat) return;
+
+    if (code === 'Escape') {
+      G.paused = !G.paused;
+      document.getElementById('quitOverlay').style.display = G.paused ? 'flex' : 'none';
+      return;
+    }
+    if (code === 'KeyR') {
+      resetAll();
+      return;
+    }
+    if (G.paused) return;
+
+    // 随时可按 F / Q 切换生死状态
+    if (code === 'KeyF' || code === 'KeyQ') {
+      togglePlayerState();
+      return;
+    }
+
+    if (G.dlg.active) {
+      if (code === 'KeyE' || code === 'Space' || code === 'Enter' || code === 'NumpadEnter') {
+        advanceDialogue();
+      }
+      return;
+    }
+
+    keys.add(code);
+
+    const inCooldown = (nowSec() - G.dlg.lastCloseTime) < 0.25;
+    if (!inCooldown && code === 'KeyE') {
+      if (G.currentInteractable) interactWith(G.currentInteractable);
+    }
+    if (!inCooldown && code === 'KeyG') {
+      const tx = Math.max(-6.8, Math.min(6.8, G.player.x + G.player.facingX * 5.2));
+      const ty = G.player.y + G.player.facingY * 5.2;
+      throwBottle(tx, ty);
+    }
+  });
+
+  window.addEventListener('keyup', e => {
+    keys.delete(e.code);
+  });
+
+  window.addEventListener('blur', () => keys.clear());
+
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const miniCanvas = document.getElementById('minimapCanvas');
+  const miniCtx = miniCanvas.getContext('2d');
+
+  // 鼠标右键向指定坐标投掷诱饵瓶
+  canvas.addEventListener('contextmenu', e => {
+    e.preventDefault();
+    if (G.paused || G.dlg.active) return;
+    if (nowSec() - G.dlg.lastCloseTime < 0.25) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+    const wx = G.camera.x + (sx - canvas.width / 2) / PIXELS_PER_METER;
+    const wy = G.camera.y - (sy - canvas.height / 2) / PIXELS_PER_METER;
+
+    let dx = wx - G.player.x;
+    let dy = wy - G.player.y;
+    const len = Math.hypot(dx, dy);
+    if (len > 0.05) {
+      G.player.facingX = dx / len;
+      G.player.facingY = dy / len;
+    }
+    const maxDist = 8.0;
+    if (len > maxDist) {
+      dx = (dx / len) * maxDist;
+      dy = (dy / len) * maxDist;
+    }
+    throwBottle(G.player.x + dx, G.player.y + dy);
+  });
+
+  // 按钮事件（点击后立即 blur 避免空格触发）
+  document.getElementById('btnMute').addEventListener('click', e => {
+    e.currentTarget.blur();
+    const m = Sound.toggleMute();
+    e.currentTarget.textContent = m ? '音效: 关' : '音效: 开';
+  });
+  document.getElementById('btnReset').addEventListener('click', e => {
+    e.currentTarget.blur();
+    resetAll();
+  });
+  document.getElementById('btnQuit').addEventListener('click', e => {
+    e.currentTarget.blur();
+    G.paused = true;
+    document.getElementById('quitOverlay').style.display = 'flex';
+  });
+  document.getElementById('btnResume').addEventListener('click', e => {
+    e.currentTarget.blur();
+    G.paused = false;
+    document.getElementById('quitOverlay').style.display = 'none';
+  });
+  document.getElementById('btnOverlayReset').addEventListener('click', e => {
+    e.currentTarget.blur();
+    resetAll();
+  });
+
+  // =========================================================================
+  // 9. 物理碰撞（圆 vs 轴对齐矩形）与主更新循环
+  // =========================================================================
+  function resolveCircleRect(circle, rect) {
+    const halfW = rect.w / 2;
+    const halfH = rect.h / 2;
+    const closestX = Math.max(rect.x - halfW, Math.min(circle.x, rect.x + halfW));
+    const closestY = Math.max(rect.y - halfH, Math.min(circle.y, rect.y + halfH));
+    const dx = circle.x - closestX;
+    const dy = circle.y - closestY;
+    const distSq = dx * dx + dy * dy;
+    if (distSq < circle.radius * circle.radius) {
+      const dist = Math.sqrt(distSq);
+      if (dist > 0.0001) {
+        const push = circle.radius - dist;
+        circle.x += (dx / dist) * push;
+        circle.y += (dy / dist) * push;
+      } else {
+        // 圆心正好在矩形内部，沿最近轴推出
+        const penX = halfW - Math.abs(circle.x - rect.x);
+        const penY = halfH - Math.abs(circle.y - rect.y);
+        if (penX < penY) circle.x += (circle.x >= rect.x ? 1 : -1) * (penX + circle.radius);
+        else circle.y += (circle.y >= rect.y ? 1 : -1) * (penY + circle.radius);
+      }
+    }
+  }
+
+  function moveTowards(obj, tx, ty, maxStep) {
+    const dx = tx - obj.x;
+    const dy = ty - obj.y;
+    const d = Math.hypot(dx, dy);
+    if (d <= maxStep || d < 0.0001) {
+      obj.x = tx; obj.y = ty;
+    } else {
+      obj.x += (dx / d) * maxStep;
+      obj.y += (dy / d) * maxStep;
+    }
+  }
+
+  function lerpAngle(a, b, t) {
+    let diff = ((b - a + Math.PI) % (2 * Math.PI)) - Math.PI;
+    if (diff < -Math.PI) diff += 2 * Math.PI;
+    return a + diff * Math.min(1, t);
+  }
+
+  function update(dt) {
+    if (G.paused) return;
+
+    if (G.alarmFlashTimer > 0) G.alarmFlashTimer = Math.max(0, G.alarmFlashTimer - dt);
+    if (G.npcGuide.animTimer > 0) {
+      G.npcGuide.animTimer -= dt;
+      if (G.npcGuide.animTimer <= 0) G.npcGuide.animTag = '';
+    }
+    if (G.npcSurvivor.animTimer > 0) {
+      G.npcSurvivor.animTimer -= dt;
+      if (G.npcSurvivor.animTimer <= 0) G.npcSurvivor.animTag = '';
+    }
+    if (G.soundMarker) {
+      G.soundMarker.timer -= dt;
+      if (G.soundMarker.timer <= 0) G.soundMarker = null;
+    }
+
+    // 1. 玩家移动与朝向平滑旋转
+    if (!G.dlg.active) {
+      let mx = 0, my = 0;
+      if (keys.has('KeyW') || keys.has('ArrowUp')) my += 1;
+      if (keys.has('KeyS') || keys.has('ArrowDown')) my -= 1;
+      if (keys.has('KeyA') || keys.has('ArrowLeft')) mx -= 1;
+      if (keys.has('KeyD') || keys.has('ArrowRight')) mx += 1;
+      const mag = Math.hypot(mx, my);
+      if (mag > 0.01) {
+        mx /= mag; my /= mag;
+        G.player.facingX = mx;
+        G.player.facingY = my;
+        G.player.x += mx * G.player.speed * dt;
+        G.player.y += my * G.player.speed * dt;
+
+        // 碰撞解算（迭代 2 次保证墙角顺滑）
+        for (let iter = 0; iter < 2; iter++) {
+          for (const w of walls) resolveCircleRect(G.player, w);
+          for (const d of G.doors) {
+            if (d.locked) resolveCircleRect(G.player, d);
+          }
+        }
+      }
+    }
+
+    const targetAngle = Math.atan2(G.player.facingY, G.player.facingX);
+    G.player.facingAngle = lerpAngle(G.player.facingAngle, targetAngle, 16 * dt);
+
+    // 2. 相机平滑跟随
+    const camTargetX = Math.max(-8, Math.min(8, G.player.x));
+    const camTargetY = Math.max(-3, Math.min(42, G.player.y));
+    G.camera.x += (camTargetX - G.camera.x) * Math.min(1, 10 * dt);
+    G.camera.y += (camTargetY - G.camera.y) * Math.min(1, 10 * dt);
+
+    // 3. 房间定位与区域触发
+    const prevRoom = G.currentRoom;
+    if (G.player.y <= 5.15) G.currentRoom = RoomID.ROOM_INIT;
+    else if (G.player.y <= 20.0) G.currentRoom = RoomID.ROOM_1;
+    else if (G.player.y <= 26.0) G.currentRoom = RoomID.ROOM_2;
+    else G.currentRoom = RoomID.ROOM_3;
+
+    if (G.currentRoom === RoomID.ROOM_1 && !G.triggeredNodes.has('Room1_Stealth_Tutorial')) {
+      triggerDialogueNode('Room1_Stealth_Tutorial');
+    }
+    if (G.currentRoom === RoomID.ROOM_2 && !G.triggeredNodes.has('Room2_Enter')) {
+      triggerDialogueNode('Room2_Enter');
+    }
+    if (G.currentRoom === RoomID.ROOM_3 && prevRoom !== RoomID.ROOM_3) {
+      G.respawnPos = { ...G.savePoint3Pos };
+      G.activeSaveName = 'SavePoint_3 (前哨站入口)';
+      showToast('已记录存档点：SavePoint_3 (前哨站入口)');
+    }
+
+    G.playerInCabin = (Math.abs(G.player.x) <= 1.45 && G.player.y >= 32.05 && G.player.y <= 34.95);
+
+    // 4. 房间事件判定
+    const door3 = getDoor('Door_To_Room3');
+    if (door3 && door3.locked) {
+      const distD3 = Math.hypot(G.player.x - door3.x, G.player.y - door3.y);
+      if (distD3 <= 2.2 && G.playerState === State.ALIVE) {
+        door3.locked = false;
+        Sound.playSuccess();
+        showToast('状态感应器检测通过 [ALIVE]：通往死者前哨站的大门已解锁！');
+      }
+    }
+
+    if (G.currentRoom === RoomID.ROOM_3 && G.playerState === State.ALIVE && !G.playerInCabin && !G.vacuumComplete) {
+      if (!G.triggeredNodes.has('Room3_Trap_Activate')) {
+        triggerDialogueNode('Room3_Trap_Activate');
+      }
+    }
+
+    if (G.currentRoom === RoomID.ROOM_3 && G.playerInCabin && G.playerState === State.ALIVE && !G.vacuumStart && !G.vacuumComplete) {
+      activateQuarantineTrap();
+    }
+
+    // 5. 抽真空读条推进
+    if (G.vacuumStart && !G.vacuumComplete) {
+      G.vacuumProgress += dt;
+      if (G.vacuumProgress >= G.vacuumDuration) {
+        completeVacuum();
+      }
+    }
+
+    // 6. NPC_Guide 跟随与战术移动
+    if (G.npcGuide.forcedTarget) {
+      moveTowards(G.npcGuide, G.npcGuide.forcedTarget.x, G.npcGuide.forcedTarget.y, G.npcGuide.speed * 1.2 * dt);
+      if (Math.hypot(G.npcGuide.x - G.npcGuide.forcedTarget.x, G.npcGuide.y - G.npcGuide.forcedTarget.y) < 0.05 && G.vacuumComplete) {
+        G.npcGuide.forcedTarget = null;
+      }
+    } else if (G.npcGuide.followPlayer) {
+      if (G.player.y >= 31.2 && G.player.y <= 35.5 && Math.abs(G.player.x) <= 2.2) {
+        moveTowards(G.npcGuide, -3.2, 33.0, G.npcGuide.speed * dt);
+      } else {
+        const d = Math.hypot(G.npcGuide.x - G.player.x, G.npcGuide.y - G.player.y);
+        if (d > 12) {
+          G.npcGuide.x = G.player.x - 1.2;
+          G.npcGuide.y = G.player.y - 0.8;
+        } else if (d > 1.9) {
+          moveTowards(G.npcGuide, G.player.x, G.player.y, G.npcGuide.speed * dt);
+        }
+      }
+    }
+
+    // 7. Monster_Guard 巡逻 / 调查 / 猎杀（对话时暂停）
+    if (!G.dlg.active) {
+      const g = G.guard;
+      const distP = Math.hypot(g.x - G.player.x, g.y - G.player.y);
+
+      if (G.playerState === State.DEAD) {
+        // 事件 1.2: < 2m 逃课无视
+        if (distP < g.stealthSkipRadius && !G.triggeredNodes.has('Room1_Stealth_Skip')) {
+          triggerDialogueNode('Room1_Stealth_Skip');
+        }
+        if (g.state === 'Investigate' && g.investigateTarget) {
+          g.statusText = `Monster_Guard [Investigate 调查声源 (${g.investigateStayTimer.toFixed(1)}s)]`;
+          g.statusColor = '#ffe640';
+          moveTowards(g, g.investigateTarget.x, g.investigateTarget.y, g.investigateSpeed * dt);
+          if (Math.hypot(g.x - g.investigateTarget.x, g.y - g.investigateTarget.y) < 0.15) {
+            g.investigateStayTimer -= dt;
+            if (g.investigateStayTimer <= 0) g.state = 'Patrol';
+          }
+        } else {
+          g.state = 'Patrol';
+          g.statusText = distP < g.stealthSkipRadius
+            ? 'Monster_Guard [Ignore(Player: DEAD) <2m 逃课无视]'
+            : (distP < g.alertRadius ? 'Monster_Guard [Ignore(Player: DEAD)]' : 'Monster_Guard [巡逻 Path_A]');
+          g.statusColor = distP < g.stealthSkipRadius ? '#73ffcb' : '#bfc6d9';
+          const pt = g.movingToB ? g.pointB : g.pointA;
+          moveTowards(g, pt.x, pt.y, g.patrolSpeed * dt);
+          if (Math.hypot(g.x - pt.x, g.y - pt.y) < 0.08) g.movingToB = !g.movingToB;
+        }
+      } else {
+        if (distP < g.alertRadius) {
+          g.state = 'Hunt';
+          g.statusText = 'Monster_Guard [Trigger(Hunt_Player)!]';
+          g.statusColor = '#ff2626';
+          moveTowards(g, G.player.x, G.player.y, g.huntSpeed * dt);
+          triggerHuntPlayer();
+        } else if (g.state === 'Investigate' && g.investigateTarget) {
+          g.statusText = `Monster_Guard [Investigate 调查声源 (${g.investigateStayTimer.toFixed(1)}s)]`;
+          g.statusColor = '#ffe640';
+          moveTowards(g, g.investigateTarget.x, g.investigateTarget.y, g.investigateSpeed * dt);
+          if (Math.hypot(g.x - g.investigateTarget.x, g.y - g.investigateTarget.y) < 0.15) {
+            g.investigateStayTimer -= dt;
+            if (g.investigateStayTimer <= 0) g.state = 'Patrol';
+          }
+        } else {
+          g.state = 'Patrol';
+          g.statusText = 'Monster_Guard [警戒半径 5m / 听觉 10m]';
+          g.statusColor = '#ff804d';
+          const pt = g.movingToB ? g.pointB : g.pointA;
+          moveTowards(g, pt.x, pt.y, g.patrolSpeed * dt);
+          if (Math.hypot(g.x - pt.x, g.y - pt.y) < 0.08) g.movingToB = !g.movingToB;
+        }
+      }
+    }
+
+    // 8. 检测最近可交互目标 (半径 1.65m)
+    let closest = null;
+    let minD = 1.65;
+    for (const it of G.items) {
+      if (!it.active) continue;
+      const d = Math.hypot(G.player.x - it.x, G.player.y - it.y);
+      if (d < minD) { minD = d; closest = { kind: 'item', ref: it }; }
+    }
+    for (const npc of [G.npcGuide, G.npcSurvivor]) {
+      const d = Math.hypot(G.player.x - npc.x, G.player.y - npc.y);
+      if (d < minD) { minD = d; closest = { kind: 'npc', ref: npc }; }
+    }
+    for (const door of G.doors) {
+      const d = Math.hypot(G.player.x - door.x, G.player.y - door.y);
+      if (d < minD) { minD = d; closest = { kind: 'door', ref: door }; }
+    }
+    G.currentInteractable = closest;
+  }
+
+  // =========================================================================
+  // 10. 渲染系统（含 1m×1m 网格、人物扇形光锥与扇形区域内高亮地块、小地图）
+  // =========================================================================
+  function worldToScreen(wx, wy) {
+    return {
+      x: canvas.width / 2 + (wx - G.camera.x) * PIXELS_PER_METER,
+      y: canvas.height / 2 - (wy - G.camera.y) * PIXELS_PER_METER
+    };
+  }
+
+  function render() {
+    ctx.fillStyle = '#0c0f17';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // 1. 地板
+    for (const f of floors) {
+      const p = worldToScreen(f.x - f.w / 2, f.y + f.h / 2);
+      ctx.fillStyle = f.color;
+      ctx.fillRect(p.x, p.y, f.w * PIXELS_PER_METER, f.h * PIXELS_PER_METER);
+    }
+
+    // 2. 1m × 1m 辅助网格线（让扇形高亮地块直观可见）
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.045)';
+    ctx.lineWidth = 1;
+    const minGX = Math.floor(G.camera.x - canvas.width / (2 * PIXELS_PER_METER)) - 1;
+    const maxGX = Math.ceil(G.camera.x + canvas.width / (2 * PIXELS_PER_METER)) + 1;
+    const minGY = Math.floor(G.camera.y - canvas.height / (2 * PIXELS_PER_METER)) - 1;
+    const maxGY = Math.ceil(G.camera.y + canvas.height / (2 * PIXELS_PER_METER)) + 1;
+    ctx.beginPath();
+    for (let gx = minGX; gx <= maxGX; gx++) {
+      const sx = worldToScreen(gx - 0.5, 0).x;
+      ctx.moveTo(sx, 0); ctx.lineTo(sx, canvas.height);
+    }
+    for (let gy = minGY; gy <= maxGY; gy++) {
+      const sy = worldToScreen(0, gy - 0.5).y;
+      ctx.moveTo(0, sy); ctx.lineTo(canvas.width, sy);
+    }
+    ctx.stroke();
+
+    // 3. 人物面朝方向扇形区域内的 1m×1m 高亮地块 + 扇形光锥
+    renderFacingSectorAndTiles();
+
+    // 4. 地面房间标注文字
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const fl of floorLabels) {
+      const p = worldToScreen(fl.x, fl.y);
+      ctx.font = `600 ${fl.size}px "Microsoft YaHei", sans-serif`;
+      ctx.fillStyle = 'rgba(192, 212, 238, 0.42)';
+      const lines = fl.text.split('\n');
+      lines.forEach((ln, idx) => {
+        ctx.fillText(ln, p.x, p.y + (idx - (lines.length - 1) / 2) * (fl.size + 4));
+      });
+    }
+
+    // 5. Door_To_Room3 2m 状态感应圈
+    const door3 = getDoor('Door_To_Room3');
+    if (door3) {
+      const p = worldToScreen(door3.x, door3.y);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 2.0 * PIXELS_PER_METER, 0, Math.PI * 2);
+      ctx.strokeStyle = door3.locked ? 'rgba(76, 230, 140, 0.32)' : 'rgba(76, 230, 140, 0.12)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 5]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // 6. 墙壁、铁皮档案柜与气密玻璃
+    for (const w of walls) {
+      const p = worldToScreen(w.x - w.w / 2, w.y + w.h / 2);
+      const pw = w.w * PIXELS_PER_METER;
+      const ph = w.h * PIXELS_PER_METER;
+      if (w.type === 'cabinet') {
+        ctx.fillStyle = '#3d4757';
+        ctx.fillRect(p.x, p.y, pw, ph);
+        ctx.strokeStyle = '#62728a';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(p.x, p.y, pw, ph);
+        if (w.label) {
+          ctx.fillStyle = 'rgba(205, 222, 245, 0.78)';
+          ctx.font = 'bold 11px "Microsoft YaHei", sans-serif';
+          ctx.fillText(w.label, p.x + pw / 2, p.y + ph / 2);
+        }
+      } else if (w.type === 'glass') {
+        ctx.fillStyle = 'rgba(89, 200, 235, 0.58)';
+        ctx.fillRect(p.x, p.y, pw, ph);
+        ctx.strokeStyle = '#9be8ff';
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(p.x, p.y, pw, ph);
+      } else {
+        ctx.fillStyle = '#1b1f29';
+        ctx.fillRect(p.x, p.y, pw, ph);
+        ctx.strokeStyle = '#2d3546';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(p.x, p.y, pw, ph);
+      }
+    }
+
+    // 7. 门禁
+    for (const d of G.doors) {
+      const p = worldToScreen(d.x - d.w / 2, d.y + d.h / 2);
+      const pw = d.w * PIXELS_PER_METER;
+      const ph = d.h * PIXELS_PER_METER;
+      ctx.fillStyle = d.locked ? 'rgba(194, 46, 56, 0.92)' : 'rgba(52, 200, 108, 0.34)';
+      ctx.fillRect(p.x, p.y, pw, ph);
+      ctx.strokeStyle = d.locked ? '#ff7d85' : '#6bffa3';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(p.x, p.y, pw, ph);
+
+      const cp = worldToScreen(d.x, d.y);
+      ctx.font = 'bold 12px "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = d.locked ? '#ffd1d1' : '#a8ffc8';
+      ctx.fillText(d.title, cp.x, cp.y - 16);
+      ctx.fillText(d.locked ? '[LOCKED]' : '[UNLOCKED - 可通行]', cp.x, cp.y + 18);
+    }
+
+    // 8. 可交互物品
+    for (const it of G.items) {
+      if (!it.active) continue;
+      const p = worldToScreen(it.x, it.y);
+      const pr = it.r * PIXELS_PER_METER;
+      ctx.fillStyle = it.color;
+      if (it.shape === 'circle') {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, pr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      } else {
+        ctx.fillRect(p.x - pr, p.y - pr, pr * 2, pr * 2);
+        ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(p.x - pr, p.y - pr, pr * 2, pr * 2);
+      }
+      ctx.font = 'bold 12px "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = it.color;
+      ctx.fillText(it.title, p.x, p.y - pr - 12);
+    }
+
+    // 9. Sound_Hit 声音诱饵落点波纹
+    if (G.soundMarker) {
+      const p = worldToScreen(G.soundMarker.x, G.soundMarker.y);
+      const pulse = (1.1 + Math.sin(nowSec() * 10) * 0.25) * PIXELS_PER_METER;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, pulse, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255, 238, 70, 0.9)';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 238, 70, 0.14)';
+      ctx.fill();
+      ctx.font = 'bold 12px "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = '#fff266';
+      ctx.fillText('[Sound_Hit 声音诱饵落点]', p.x, p.y - pulse - 10);
+    }
+
+    // 10. Monster_Guard（含 5m 警戒圈）
+    {
+      const g = G.guard;
+      const p = worldToScreen(g.x, g.y);
+      // 5m 警戒半径
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, g.alertRadius * PIXELS_PER_METER, 0, Math.PI * 2);
+      ctx.strokeStyle = g.state === 'Investigate'
+        ? 'rgba(255, 218, 50, 0.5)'
+        : (G.playerState === State.ALIVE ? 'rgba(255, 65, 50, 0.48)' : 'rgba(130, 168, 210, 0.26)');
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // 守卫本体
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, g.radius * PIXELS_PER_METER, 0, Math.PI * 2);
+      ctx.fillStyle = '#e02e3d';
+      ctx.fill();
+      ctx.strokeStyle = '#ff99a2';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.font = 'bold 13px "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = g.statusColor;
+      ctx.fillText(g.statusText, p.x, p.y - g.radius * PIXELS_PER_METER - 14);
+    }
+
+    // 11. NPC (NPC_Guide & NPC_Survivor)
+    for (const npc of [G.npcGuide, G.npcSurvivor]) {
+      const p = worldToScreen(npc.x, npc.y);
+      const pr = npc.radius * PIXELS_PER_METER;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, pr, 0, Math.PI * 2);
+      ctx.fillStyle = npc.color;
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      ctx.font = 'bold 12.5px "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = '#ffe573';
+      ctx.fillText(npc.name, p.x, p.y - pr - 12);
+
+      if (npc.animTag) {
+        ctx.font = 'bold 12px "Microsoft YaHei", sans-serif';
+        ctx.fillStyle = '#66ffd9';
+        ctx.fillText(npc.animTag, p.x, p.y - pr - 28);
+      }
+    }
+
+    // 12. Player（本体 + 状态脉动光环 + 朝向箭头 + 头顶状态标签）
+    {
+      const pl = G.player;
+      const p = worldToScreen(pl.x, pl.y);
+      const pr = pl.radius * PIXELS_PER_METER;
+      const isAlive = G.playerState === State.ALIVE;
+
+      // 脉动光环
+      const pulseSpeed = isAlive ? 6 : 2;
+      const auraR = pr * (1.42 + Math.sin(nowSec() * pulseSpeed) * (isAlive ? 0.18 : 0.06));
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, auraR, 0, Math.PI * 2);
+      ctx.strokeStyle = isAlive ? 'rgba(255, 76, 38, 0.78)' : 'rgba(90, 192, 255, 0.52)';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      // 本体
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, pr, 0, Math.PI * 2);
+      ctx.fillStyle = isAlive ? '#ff6b38' : '#73b8f2';
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // 朝向箭头指示
+      const tipDist = pr + 10;
+      const tipX = p.x + Math.cos(pl.facingAngle) * tipDist;
+      const tipY = p.y - Math.sin(pl.facingAngle) * tipDist;
+      const leftX = p.x + Math.cos(pl.facingAngle + 0.35) * (pr + 1);
+      const leftY = p.y - Math.sin(pl.facingAngle + 0.35) * (pr + 1);
+      const rightX = p.x + Math.cos(pl.facingAngle - 0.35) * (pr + 1);
+      const rightY = p.y - Math.sin(pl.facingAngle - 0.35) * (pr + 1);
+      ctx.beginPath();
+      ctx.moveTo(tipX, tipY);
+      ctx.lineTo(leftX, leftY);
+      ctx.lineTo(rightX, rightY);
+      ctx.closePath();
+      ctx.fillStyle = '#fff066';
+      ctx.fill();
+
+      // 标签
+      ctx.font = 'bold 13px "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = isAlive ? '#ff8c4d' : '#a6e0ff';
+      ctx.fillText(isAlive ? 'Player [ALIVE]' : 'Player [DEAD]', p.x, p.y - pr - 16);
+    }
+
+    renderMinimap();
+    updateHUD();
+  }
+
+  function renderFacingSectorAndTiles() {
+    const pl = G.player;
+    const isAlive = G.playerState === State.ALIVE;
+    const fx = Math.cos(pl.facingAngle);
+    const fy = Math.sin(pl.facingAngle);
+    const halfRad = pl.sectorHalfAngleDeg * Math.PI / 180;
+
+    // 1. 扇形区域内的 1m×1m 高亮地块
+    const range = Math.ceil(pl.sectorRadius);
+    const cgx = Math.round(pl.x);
+    const cgy = Math.round(pl.y);
+
+    for (let dx = -range; dx <= range; dx++) {
+      for (let dy = -range; dy <= range; dy++) {
+        const tx = cgx + dx;
+        const ty = cgy + dy;
+        const vx = tx - pl.x;
+        const vy = ty - pl.y;
+        const dist = Math.hypot(vx, vy);
+        if (dist >= 0.45 && dist <= pl.sectorRadius) {
+          const dot = (vx * fx + vy * fy) / dist;
+          const angle = Math.acos(Math.max(-1, Math.min(1, dot)));
+          if (angle <= halfRad) {
+            const factor = 1 - (dist / (pl.sectorRadius + 0.5)) * 0.55;
+            const alpha = (isAlive ? 0.34 : 0.30) * factor;
+            const p = worldToScreen(tx - 0.46, ty + 0.46);
+            const sz = 0.92 * PIXELS_PER_METER;
+            ctx.fillStyle = isAlive
+              ? `rgba(255, 173, 64, ${alpha.toFixed(3)})`
+              : `rgba(97, 230, 255, ${alpha.toFixed(3)})`;
+            ctx.fillRect(p.x, p.y, sz, sz);
+            ctx.strokeStyle = isAlive
+              ? `rgba(255, 200, 100, ${(alpha * 1.4).toFixed(3)})`
+              : `rgba(140, 240, 255, ${(alpha * 1.4).toFixed(3)})`;
+            ctx.lineWidth = 1;
+            ctx.strokeRect(p.x, p.y, sz, sz);
+          }
+        }
+      }
+    }
+
+    // 2. 扇形光锥轮廓与渐变填充（注意 Canvas Y 轴向下，角度取反）
+    const p = worldToScreen(pl.x, pl.y);
+    const rPx = pl.sectorRadius * PIXELS_PER_METER;
+    const canvasAngle = -pl.facingAngle;
+    const grad = ctx.createRadialGradient(p.x, p.y, 10, p.x, p.y, rPx);
+    if (isAlive) {
+      grad.addColorStop(0, 'rgba(255, 150, 56, 0.30)');
+      grad.addColorStop(1, 'rgba(255, 150, 56, 0.04)');
+    } else {
+      grad.addColorStop(0, 'rgba(90, 218, 255, 0.28)');
+      grad.addColorStop(1, 'rgba(90, 218, 255, 0.04)');
+    }
+
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    ctx.arc(p.x, p.y, rPx, canvasAngle - halfRad, canvasAngle + halfRad);
+    ctx.closePath();
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.strokeStyle = isAlive ? 'rgba(255, 185, 95, 0.48)' : 'rgba(115, 228, 255, 0.45)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+  }
+
+  function renderMinimap() {
+    const mw = miniCanvas.width;
+    const mh = miniCanvas.height;
+    miniCtx.fillStyle = '#0c1018';
+    miniCtx.fillRect(0, 0, mw, mh);
+
+    // 映射范围 X: [-9, 9] (18m), Y: [-6, 46] (52m)
+    const sx = x => ((x + 9) / 18) * mw;
+    const sy = y => mh - ((y + 6) / 52) * mh;
+    const scaleX = mw / 18;
+    const scaleY = mh / 52;
+
+    for (const f of floors) {
+      if (f.name === 'Low_Illumination' || f.name === 'Path_A' || f.name === 'TeaTable') continue;
+      miniCtx.fillStyle = f.color;
+      miniCtx.fillRect(sx(f.x - f.w / 2), sy(f.y + f.h / 2), f.w * scaleX, f.h * scaleY);
+    }
+    // 档案柜
+    miniCtx.fillStyle = '#586780';
+    for (const w of walls) {
+      if (w.type === 'cabinet') {
+        miniCtx.fillRect(sx(w.x - w.w / 2), sy(w.y + w.h / 2), w.w * scaleX, w.h * scaleY);
+      }
+    }
+    // 门
+    for (const d of G.doors) {
+      miniCtx.fillStyle = d.locked ? '#ff4444' : '#44dd77';
+      miniCtx.fillRect(sx(d.x - d.w / 2), sy(d.y + 0.4), d.w * scaleX, 3);
+    }
+    // 守卫
+    miniCtx.fillStyle = '#ff3344';
+    miniCtx.beginPath();
+    miniCtx.arc(sx(G.guard.x), sy(G.guard.y), 3.5, 0, Math.PI * 2);
+    miniCtx.fill();
+    // 接引者
+    miniCtx.fillStyle = '#ffd54f';
+    miniCtx.beginPath();
+    miniCtx.arc(sx(G.npcGuide.x), sy(G.npcGuide.y), 2.8, 0, Math.PI * 2);
+    miniCtx.fill();
+    // 玩家
+    miniCtx.fillStyle = G.playerState === State.ALIVE ? '#ff6347' : '#73c2fb';
+    miniCtx.beginPath();
+    miniCtx.arc(sx(G.player.x), sy(G.player.y), 3.8, 0, Math.PI * 2);
+    miniCtx.fill();
+    miniCtx.strokeStyle = '#fff';
+    miniCtx.lineWidth = 1;
+    miniCtx.stroke();
+  }
+
+  // =========================================================================
+  // 11. DOM HUD 更新
+  // =========================================================================
+  const elRoomHeader = document.getElementById('roomHeader');
+  const elSystemToast = document.getElementById('systemToast');
+  const elVState = document.getElementById('vState');
+  const elVRoom = document.getElementById('vRoom');
+  const elVBottle = document.getElementById('vBottle');
+  const elVSave2 = document.getElementById('vSave2');
+  const elVNote = document.getElementById('vNote');
+  const elVSwitcher = document.getElementById('vSwitcher');
+  const elVLocation = document.getElementById('vLocation');
+  const elVDoor3 = document.getElementById('vDoor3');
+  const elVDoorFinal = document.getElementById('vDoorFinal');
+  const elVSaveName = document.getElementById('vSaveName');
+  const elPrompt = document.getElementById('interactionPrompt');
+  const elVacuumPanel = document.getElementById('vacuumPanel');
+  const elVacuumText = document.getElementById('vacuumText');
+  const elVacuumFill = document.getElementById('vacuumBarFill');
+  const elAlarm = document.getElementById('alarmOverlay');
+
+  function updateHUD() {
+    const roomDescMap = {
+      [RoomID.ROOM_INIT]: '[Room_Init] 初始房间 (10m×10m 封闭安全区)',
+      [RoomID.ROOM_1]: '[Room_1] 盲目的守卫 (15m×15m 档案室迷宫 v1.1)',
+      [RoomID.ROOM_2]: '[Room_2] 旧休息室 (6m×6m 封闭空间)',
+      [RoomID.ROOM_3]: '[Room_3] 死者前哨站与检疫舱 (15m×15m 大厅)'
+    };
+    elRoomHeader.textContent = `《何为死亡》Demo (Web测试版 v1.2) | ${roomDescMap[G.currentRoom]}`;
+    elSystemToast.textContent = G.toast;
+
+    elVState.textContent = `State.${G.playerState}`;
+    elVState.className = 'var-val ' + (G.playerState === State.DEAD ? 'c-dead' : 'c-alive');
+
+    elVRoom.textContent = G.currentRoom;
+
+    elVBottle.textContent = G.bottleCount > 0 ? `${G.bottleCount} 个 ([G]/右键 投掷)` : '0 个';
+    elVBottle.className = 'var-val ' + (G.bottleCount > 0 ? 'c-warn' : 'c-muted');
+
+    elVSave2.textContent = G.hasUsedRoom2SavePoint ? '已激活' : '未使用 (死亡重置诱饵瓶)';
+    elVSave2.className = 'var-val ' + (G.hasUsedRoom2SavePoint ? 'c-ok' : 'c-warn');
+
+    elVNote.textContent = G.unlockedNoteLog ? '已解锁 (只捕食活人)' : '未解锁';
+    elVNote.className = 'var-val ' + (G.unlockedNoteLog ? 'c-note' : 'c-muted');
+
+    elVSwitcher.textContent = G.hasSwitcher ? 'True (按 [F] 切换)' : 'False (未拾取)';
+    elVSwitcher.className = 'var-val ' + (G.hasSwitcher ? 'c-ok' : 'c-muted');
+
+    elVLocation.textContent = G.playerInCabin ? 'IN Cabin_Quarantine' : 'Outside';
+    elVLocation.className = 'var-val ' + (G.playerInCabin ? 'c-warn' : '');
+
+    const d3 = getDoor('Door_To_Room3');
+    elVDoor3.textContent = (d3 && !d3.locked) ? 'Unlocked' : 'Locked (需ALIVE<2m)';
+    elVDoor3.className = 'var-val ' + (d3 && !d3.locked ? 'c-ok' : 'c-alive');
+
+    const df = getDoor('Door_Final');
+    elVDoorFinal.textContent = (df && !df.locked) ? 'Unlocked' : 'Locked (需完成检疫)';
+    elVDoorFinal.className = 'var-val ' + (df && !df.locked ? 'c-ok' : 'c-alive');
+
+    elVSaveName.textContent = G.activeSaveName;
+
+    // 交互提示
+    if (G.currentInteractable && !G.dlg.active && !G.paused) {
+      elPrompt.textContent = getInteractablePrompt(G.currentInteractable);
+      elPrompt.style.display = 'block';
+    } else {
+      elPrompt.style.display = 'none';
+    }
+
+    // 抽真空面板
+    if (G.vacuumStart && !G.vacuumComplete) {
+      elVacuumPanel.style.display = 'block';
+      const pct = Math.min(100, (G.vacuumProgress / G.vacuumDuration) * 100);
+      elVacuumFill.style.width = `${pct.toFixed(1)}%`;
+      const warn = G.playerState === State.ALIVE
+        ? '【危险：当前为 ALIVE 活体！快按 [F] 切回 DEAD 否则将窒息！】'
+        : '【安全：已切回 DEAD 死者状态，等待净化读条完成】';
+      elVacuumText.textContent = `检疫舱抽真空净化中... ${pct.toFixed(0)}%  ${warn}`;
+      elVacuumText.style.color = G.playerState === State.ALIVE ? '#ff7070' : '#8cffbf';
+    } else {
+      elVacuumPanel.style.display = 'none';
+    }
+
+    // 红警闪烁
+    if (G.alarmFlashTimer > 0 || (G.vacuumStart && G.playerState === State.ALIVE)) {
+      const a = (Math.sin(nowSec() * 10) * 0.5 + 0.5) * 0.22;
+      elAlarm.style.background = `rgba(255, 16, 16, ${a.toFixed(3)})`;
+    } else {
+      elAlarm.style.background = 'rgba(255, 16, 16, 0)';
+    }
+  }
+
+  // =========================================================================
+  // 12. 启动与主循环
+  // =========================================================================
+  function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+  initEntities();
+
+  let lastTime = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
